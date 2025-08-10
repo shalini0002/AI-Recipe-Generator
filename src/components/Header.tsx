@@ -7,7 +7,7 @@ export default function Header() {
         </h1>
         <p className="text-lg md:text-xl text-gray-600 max-w-2xl mx-auto">
           Transform your ingredients into delicious recipes with the power of AI. 
-          Simply describe what you want to cook, and we'll create a personalized recipe for you.
+          Simply describe what you want to cook, and we&apos;ll create a personalized recipe for you.
         </p>
       </div>
       

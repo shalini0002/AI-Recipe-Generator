@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
-
 export async function POST(request: NextRequest) {
   try {
     const { prompt } = await request.json();
@@ -23,8 +19,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const openai = new OpenAI({
+      apiKey: process.env.OPENAI_API_KEY,
+    });
+
     const completion = await openai.chat.completions.create({
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       messages: [
         {
           role: "system",
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
         }
       ],
       temperature: 0.7,
-      max_tokens: 1000,
+      max_tokens: 512,
     });
 
     const responseContent = completion.choices[0]?.message?.content;
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     let recipe;
     try {
       recipe = JSON.parse(responseContent);
-    } catch (parseError) {
+    } catch {
       // If parsing fails, create a fallback recipe
       recipe = {
         title: "Custom Recipe",
@@ -84,8 +84,49 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ recipe });
 
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Error generating recipe:', error);
+
+    type OpenAIErrorShape = {
+      type?: string;
+      code?: string;
+      status?: number;
+      statusCode?: number;
+      error?: {
+        type?: string;
+        code?: string;
+      };
+    };
+
+    const openAiErr = error as OpenAIErrorShape;
+    const openAiErrorType: string | undefined = openAiErr?.type || openAiErr?.error?.type;
+    const openAiErrorCode: string | undefined = openAiErr?.code || openAiErr?.error?.code;
+    const statusFromError: number | undefined = openAiErr?.status || openAiErr?.statusCode;
+
+    // Handle quota and rate limit errors explicitly
+    if (
+      statusFromError === 429 ||
+      openAiErrorCode === 'insufficient_quota' ||
+      openAiErrorType === 'insufficient_quota' ||
+      openAiErrorType === 'rate_limit_exceeded'
+    ) {
+      return NextResponse.json(
+        {
+          error: 'OpenAI quota or rate limit exceeded. Add billing/credits to your OpenAI account or try again later.',
+          code: openAiErrorCode || openAiErrorType || 'rate_limited'
+        },
+        { status: 429 }
+      );
+    }
+
+    // Model not found or deprecation
+    if (openAiErrorType === 'model_not_found') {
+      return NextResponse.json(
+        { error: 'The requested model is unavailable. Please update to a supported model.' },
+        { status: 400 }
+      );
+    }
+
     return NextResponse.json(
       { error: 'Failed to generate recipe' },
       { status: 500 }
